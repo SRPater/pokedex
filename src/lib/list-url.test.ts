@@ -13,3 +13,23 @@ describe("listHref", () => {
     expect(listHref({ query, sort, page })).toBe(expected);
   });
 });
+
+describe("listHref with types", () => {
+  it("adds one type parameter per picked type, in the order given", () => {
+    expect(
+      listHref({ query: "", sort: "number", page: 1, types: ["water", "bug"] }),
+    ).toBe("/pokemon?type=water&type=bug");
+  });
+
+  it("leaves out an empty list of types", () => {
+    expect(listHref({ query: "", sort: "number", page: 1, types: [] })).toBe(
+      "/pokemon",
+    );
+  });
+
+  it("puts the types between the sort and the page", () => {
+    expect(
+      listHref({ query: "a", sort: "name", page: 3, types: ["fire"] }),
+    ).toBe("/pokemon?q=a&sort=name&type=fire&page=3");
+  });
+});

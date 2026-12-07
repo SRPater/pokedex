@@ -8,7 +8,7 @@ matchups, alternate forms, shiny pictures and cries.
 
 ## Features
 
-- Paged species list with search and sorting by number or name
+- Paged species list with search, sorting by number or name, and filtering by up to two types
 - Detail page per species with overview, base stats and type matchups
 - Alternate forms (Mega, Gigantamax, regional, gender) selectable through the URL
 - Evolution lines, with how each evolution happens (level, item, trade, ...), including branching chains and regional forms
@@ -65,11 +65,12 @@ No environment variables are needed, because PokéAPI requires no key.
 
 ### List parameters (`/pokemon`)
 
-| Parameter | Values                                       | Default  |
-| --------- | -------------------------------------------- | -------- |
-| `q`       | Search text (matches species name)           | none     |
-| `sort`    | `number`, `number-desc`, `name`, `name-desc` | `number` |
-| `page`    | Page number                                  | `1`      |
+| Parameter | Values                                                     | Default  |
+| --------- | ---------------------------------------------------------- | -------- |
+| `q`       | Search text (matches species name)                         | none     |
+| `sort`    | `number`, `number-desc`, `name`, `name-desc`               | `number` |
+| `type`    | A type name, repeated for a second (`type=water&type=bug`) | none     |
+| `page`    | Page number                                                | `1`      |
 
 ### Detail parameters (`/pokemon/[slug]`)
 
@@ -101,6 +102,7 @@ src/
     conditions.ts             The short lines that say how an evolution happens
     variety.ts                Variety names <-> URL parameters
     search.ts, sort.ts        Search and sorting for the list
+    type-filter.ts            Type filter for the list, by species ID
     list-url.ts               The only place that builds list URLs
     type-matchups.ts          Combines type damage relations
     sprites.ts, display.ts    Image URLs, formatting and labels
@@ -114,6 +116,7 @@ The main choices are summarized here. The reasoning behind them is in
 - **Species, not Pokémon:** the list is built from `/pokemon-species`, which has one entry per species with the real Pokédex numbers.
 - **Cached API responses:** every request is cached for 24 hours, since the data rarely changes.
 - **Search and sort in our own code:** PokéAPI has no search or sort endpoint, so the list fetches all names once and filters, sorts and pages them itself.
+- **Type filter on IDs:** the list has no types, so it matches species IDs against the type pages (a species has the same ID as its default form) instead of fetching every species. The slot is ignored, so Water + Bug finds Surskit and Dewpider alike.
 - **State in the URL:** form, region, gender and shiny are query parameters, so every view is linkable and works without client state.
 - **Unoptimized images:** images load straight from GitHub to stay within Vercel's free image transformation limit.
 - **Errors:** only a 404 from PokéAPI becomes a not-found page; anything else goes to the error page.
@@ -126,8 +129,8 @@ The main choices are summarized here. The reasoning behind them is in
 npm test
 ```
 
-The unit tests cover the URL and variety logic, search, sorting, list URLs, type
-matchups, sprite URLs, evolution paths and evolution conditions.
+The unit tests cover the URL and variety logic, search, sorting, type filtering, list URLs,
+type matchups, sprite URLs, evolution paths and evolution conditions.
 
 ## Deployment
 

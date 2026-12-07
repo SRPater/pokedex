@@ -1,10 +1,12 @@
 // List page for /pokemon: one row per species, 20 per page. ?q= searches the
-// names, ?sort= orders them and ?page= pages through the result; everything
-// that is left out means "the default".
+// names, ?sort= orders them, ?type= (up to two) keeps only those types and
+// ?page= pages through the result; everything that is left out means "the
+// default".
 import { Suspense } from "react";
 import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
+import { redirect } from "next/navigation";
 
 import { listHref } from "@/lib/list-url";
 import {
@@ -13,8 +15,10 @@ import {
   getEnglishName,
   getGenus,
   getIdFromUrl,
+  getPokemonIdsOfType,
   getSpecies,
   getTypeLookup,
+  TYPE_NAMES,
   type SpeciesListResponse,
 } from "@/lib/pokeapi";
 import { normalizeQuery, searchByName } from "@/lib/search";
@@ -27,6 +31,7 @@ import {
   type SortOption,
 } from "@/lib/sort";
 import { getSmallTypeIconUrl, getSpriteUrl } from "@/lib/sprites";
+import { filterByTypes, parseTypes } from "@/lib/type-filter";
 
 import { ButtonLink } from "@/components/Button";
 import ListControls from "@/components/ListControls";
@@ -41,15 +46,29 @@ export const metadata: Metadata = {
 export default async function PokemonPage({
   searchParams,
 }: {
-  searchParams: Promise<{ q?: string; sort?: string; page?: string }>;
+  searchParams: Promise<{
+    q?: string;
+    sort?: string;
+    page?: string;
+    type?: string | string[];
+  }>;
 }) {
   const params = await searchParams;
 
   const query = params.q ?? "";
   const sort = parseSort(params.sort);
+  const types = parseTypes(params.type);
   // Invalid page numbers (abc, 0, -1, 1.5) fall back to page 1.
   const rawPage = params.page ? Number(params.page) : 1;
   const page = Number.isInteger(rawPage) && rawPage >= 1 ? rawPage : 1;
+
+  // Drop what parseTypes threw out (unknown names, repeats, a third type) from the
+  // URL too, so the address bar shows what the list is really filtered by. The clean
+  // URL has nothing left to drop, so this can't loop.
+  const askedTypes =
+    typeof params.type === "string" ? [params.type] : (params.type ?? []);
+  if (askedTypes.length !== types.length)
+    redirect(listHref({ query, sort, types, page }));
 
   return (
     <div className="w-full max-w-5xl mx-auto px-4 md:px-8 pb-8">
@@ -57,16 +76,21 @@ export default async function PokemonPage({
       {/* Outside the Suspense on purpose: the box must stay mounted (and keep
           focus) while the list below it reloads. */}
       <div className="mb-6">
-        <ListControls initialQuery={query} initialSort={sort} />
+        <ListControls
+          initialQuery={query}
+          initialSort={sort}
+          initialTypes={types}
+          typeNames={TYPE_NAMES}
+        />
       </div>
       {/* The key includes the query and the sort, so changing either shows the
           skeleton again (same reason as the page number: without a new key React
           keeps the old content). */}
       <Suspense
-        key={`${query}-${sort}-${page}`}
+        key={`${query}-${sort}-${types.join(",")}-${page}`}
         fallback={<PokemonTableSkeleton rows={PAGE_SIZE} />}
       >
-        <PokemonList query={query} sort={sort} page={page} />
+        <PokemonList query={query} sort={sort} types={types} page={page} />
       </Suspense>
     </div>
   );
@@ -79,14 +103,16 @@ export default async function PokemonPage({
 async function PokemonList({
   query,
   sort,
+  types,
   page,
 }: {
   query: string;
   sort: SortOption;
+  types: string[];
   page: number;
 }) {
   const [{ entries, hasNext, total }, typeLookup] = await Promise.all([
-    getPageEntries(query, sort, page),
+    getPageEntries(query, sort, types, page),
     getTypeLookup(),
   ]);
 
@@ -94,12 +120,16 @@ async function PokemonList({
   // number past the end of the list or of the matches. Each shows a message and a
   // way back.
   if (entries.length === 0) {
-    const noMatches = normalizeQuery(query) !== "" && total === 0;
+    // A search or a type combination without matches (an empty list can't be a page
+    // number past the end).
+    const noMatches = total === 0;
+    const searching = normalizeQuery(query) !== "";
+
     return (
       <div className="py-12 text-center">
         <p className="text-gray-500">
           {noMatches
-            ? `No Pokémon found for “${query}”.`
+            ? `No Pokémon found${searching ? ` for “${query}”` : ""}${types.length > 0 ? " with these types" : ""}.`
             : "There are no Pokémon on this page."}
         </p>
         <div className="mt-6">
@@ -108,7 +138,7 @@ async function PokemonList({
               Show all Pokémon
             </ButtonLink>
           ) : (
-            <ButtonLink href={listHref({ query, sort, page: 1 })}>
+            <ButtonLink href={listHref({ query, sort, types, page: 1 })}>
               Back to the first page
             </ButtonLink>
           )}
@@ -131,7 +161,13 @@ async function PokemonList({
                 aria-sort={sortDirection(sort, "number") ?? "none"}
                 className="w-16 md:w-24 text-left py-4 pl-4 md:pl-8 pr-2"
               >
-                <SortLink column="number" label="#" query={query} sort={sort} />
+                <SortLink
+                  column="number"
+                  label="#"
+                  query={query}
+                  sort={sort}
+                  types={types}
+                />
               </th>
               <th className="w-20 md:w-56 text-left py-4">
                 <span className="sr-only">Sprite</span>
@@ -145,6 +181,7 @@ async function PokemonList({
                   label="Name"
                   query={query}
                   sort={sort}
+                  types={types}
                 />
               </th>
               <th className="hidden md:table-cell text-left py-4">Category</th>
@@ -209,14 +246,14 @@ async function PokemonList({
 
       <div className="flex justify-between mt-6">
         {page > 1 && (
-          <ButtonLink href={listHref({ query, sort, page: page - 1 })}>
+          <ButtonLink href={listHref({ query, sort, types, page: page - 1 })}>
             Previous page
           </ButtonLink>
         )}
 
         {hasNext && (
           <ButtonLink
-            href={listHref({ query, sort, page: page + 1 })}
+            href={listHref({ query, sort, types, page: page + 1 })}
             className="ml-auto"
           >
             Next page
@@ -239,17 +276,19 @@ function SortLink({
   label,
   query,
   sort,
+  types,
 }: {
   column: SortColumn;
   label: string;
   query: string;
   sort: SortOption;
+  types: string[];
 }) {
   const direction = sortDirection(sort, column);
 
   return (
     <Link
-      href={listHref({ query, sort: nextSort(sort, column), page: 1 })}
+      href={listHref({ query, sort: nextSort(sort, column), types, page: 1 })}
       // The visible text is just "#" for the number column, so name the action.
       aria-label={`Sort by ${column}`}
       // -mx-2 cancels the px-2, so the text stays aligned with the cells below.
@@ -266,12 +305,13 @@ function SortLink({
 }
 
 /**
- * The species entries (name and URL) for one page of the list after search and
- * sorting, and whether another page follows.
+ * The species entries (name and URL) for one page of the list after search, type
+ * filter and sorting, and whether another page follows.
  */
 async function getPageEntries(
   query: string,
   sort: SortOption,
+  types: string[],
   page: number,
 ): Promise<{
   entries: SpeciesListResponse["results"];
@@ -281,10 +321,15 @@ async function getPageEntries(
 }> {
   const offset = (page - 1) * PAGE_SIZE;
 
+  // One cached request per picked type (none without a type filter).
+  const typeIds = await Promise.all(
+    types.map((name) => getPokemonIdsOfType(name)),
+  );
+
   // The API can't search or sort, so fetch every name (one cached request),
   // filter and sort them ourselves, and take the current page out of the result.
   const matches = sortSpecies(
-    searchByName(await getAllSpeciesNames(), query),
+    filterByTypes(searchByName(await getAllSpeciesNames(), query), typeIds),
     sort,
   );
   return {

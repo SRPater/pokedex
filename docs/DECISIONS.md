@@ -54,8 +54,29 @@ PokéAPI has no search or sort endpoint, so the list fetches every species name
 sorted, because the category and types aren't in the list of names.
 
 `listHref` is the only place that builds list URLs and leaves out the defaults.
-The search box and the sort dropdown are one client component (`ListControls`),
-because each needs the other's value when it changes the URL.
+The search box, the sort dropdown and the type dropdowns are one client component
+(`ListControls`), because each needs the others' values when it changes the URL.
+
+### Type filter without a request per species
+
+The list can be filtered by up to two types (`?type=water&type=bug`, a repeated
+parameter). A type page lists every Pokémon form that has the type, with a slot
+(1 is the primary type, 2 the secondary). The filter ignores the slot, so Water +
+Bug finds both Surskit (Bug/Water) and Dewpider (Water/Bug), and two types means
+the species whose ID is in both sets (`filterByTypes`).
+
+The list of species has no types, and reading the default form of every species
+would take 1025 requests. A species' ID is the same as the ID of its default form
+(checked on Meowstic, Deoxys and Wormadam), so the entries of the list can be
+matched against the type pages by ID alone. Other forms (Megas and so on) are on
+the type pages too, but their IDs are above the species count and never match.
+The type pages are the same cached requests that `getTypeLookup` uses.
+
+`parseTypes` cleans the URL value: unknown names, repeats and a third type are
+dropped, and the page redirects to the clean URL, so the address bar shows what
+the list is filtered by. The two dropdowns in `ListControls` can't pick the same
+type twice, and choosing "Any type" in the first moves the second one up, so the
+dropdowns look the same as after a reload.
 
 ### Loading state
 

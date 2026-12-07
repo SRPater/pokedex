@@ -311,6 +311,18 @@ export async function getDamageFrom(name: string): Promise<DamageFrom> {
   };
 }
 
+/**
+ * The IDs of every Pokémon form that has this type ("water"), whichever slot it is in.
+ * The type pages list a form once per type, with the slot, but the filter only asks
+ * "has this type?", so the slot is dropped. IDs of other forms (Megas and so on) are in
+ * here too; they are above the species count and so never match a species ID.
+ */
+export async function getPokemonIdsOfType(name: string): Promise<Set<number>> {
+  // Same URL as getTypeLookup and getDamageFrom use, so this comes from the cache.
+  const { pokemon } = await getType(name);
+  return new Set(pokemon.map((entry) => getIdFromUrl(entry.pokemon.url)));
+}
+
 /** Extracts the trailing ID from a PokéAPI URL, e.g. ".../pokemon/25/" -> 25. */
 export function getIdFromUrl(url: string): number {
   const trimmedUrl = url.endsWith("/") ? url.slice(0, -1) : url;
@@ -372,7 +384,7 @@ export function getDefaultFormName(species: PokemonSpecies): string {
 
 // The 18 regular types. Stellar, unknown and shadow are left out on purpose:
 // they aren't types of ordinary Pokémon.
-const TYPE_NAMES = [
+export const TYPE_NAMES = [
   "normal",
   "fighting",
   "flying",
